@@ -94,4 +94,44 @@ function clearData(){if(confirm('Delete all transaction records from this device
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));init();
 </script>
+<script>
+(()=>{
+const K='mmm_lock',$=id=>document.getElementById(id);
+const rnd=()=>crypto.getRandomValues(new Uint8Array(32));
+const read=()=>{try{return localStorage.getItem(K)}catch{return null}};
+const box=document.createElement('div');
+box.style.cssText='position:fixed;inset:0;z-index:9999;background:#f5f3ff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px';
+box.innerHTML='<div style="font-size:56px">🔒</div><b>My Money Manager</b><button type="button">Unlock with fingerprint</button>';
+const btn=document.createElement('button');btn.type='button';btn.className='alt';
+btn.style.cssText='display:block;margin:0 auto 24px';
+const label=()=>btn.textContent=read()?'Turn off fingerprint lock':'Turn on fingerprint lock';
+document.body.append(btn,box);label();
+let busy=false;
+async function verify(){
+  const id=Uint8Array.from(atob(read()),c=>c.charCodeAt(0));
+  await navigator.credentials.get({publicKey:{challenge:rnd(),allowCredentials:[{type:'public-key',id}],userVerification:'required',timeout:60000}});
+}
+async function unlock(){
+  if(busy)return;busy=true;
+  try{await verify();box.style.display='none'}catch(e){}
+  busy=false;
+}
+function lock(){if(read()){box.style.display='flex';unlock()}}
+box.querySelector('button').onclick=unlock;
+btn.onclick=async()=>{
+  try{
+    if(read()){await verify();localStorage.removeItem(K)}
+    else{
+      const c=await navigator.credentials.create({publicKey:{challenge:rnd(),rp:{name:'My Money Manager'},user:{id:rnd(),name:'owner',displayName:'Owner'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required'},timeout:60000}});
+      localStorage.setItem(K,btoa(String.fromCharCode(...new Uint8Array(c.rawId))));
+      alert('Fingerprint lock is on.');
+    }
+  }catch(e){alert('Could not do that. Check that a screen lock and fingerprint are set up on this phone.')}
+  label();
+};
+let away=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)away=Date.now();else if(away&&Date.now()-away>30000)lock()});
+lock();
+})();
+</script>
 </body></html>
